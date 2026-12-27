@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><!--@head-->
+<title>Try a loan with test money | Flinch</title><meta name="description" content="Open a Flinch loan on Ink’s test network with pretend bitcoin and pretend dollars. Real contracts, real test exchange, nothing to lose."><meta property="og:title" content="Borrow some pretend money."></head>
+<body><!--@nav-->
+<main id="main">
+<div class="page-head tight"><h1 style="max-width:none">Borrow some pretend money.</h1><p class="lead">Real contracts on Ink’s test network, and Nado’s real test exchange. The bitcoin and the dollars are fake and worth nothing, so go ahead and try to break it.</p></div>
+<div class="wrap desk">
+<section id="wallet"><div><h2>First, a wallet.</h2><p class="lead">You’ll need a browser wallet, such as Rabby or MetaMask. On a phone, open this page inside your wallet’s own browser.</p></div><div class="row" id="wallets"></div></section>
+
+<section id="pockets" hidden><div><h2>Fill your pockets.</h2><p class="lead">All free. Each one is a tap and a confirmation in your wallet.</p></div>
+<ul class="pock"><li id="p-eth"><b class="num"></b><span>test ETH, for network fees</span><a class="btn" href="https://docs.inkonchain.com/tools/faucets" target="_blank" rel="noopener">Find a faucet</a></li>
+<li id="p-btc"><b class="num"></b><span>test bitcoin, to borrow against</span><button class="btn" type="button">Get 0.1</button></li>
+<li id="p-usd"><b class="num"></b><span>test dollars, for Nado’s $1 fees</span><button class="btn" type="button">Get $1,000</button></li></ul></section>
+
+<section id="job" hidden aria-live="polite"><h2></h2><ol></ol><p class="lead oops" hidden></p><button class="btn" type="button" hidden></button></section>
+
+<section id="loan" hidden><div class="face"><span id="eye"></span><div><p class="which"></p><h2></h2><p class="lead say"></p><p class="small more"></p></div></div>
+<div class="due" hidden><p class="lead"></p><button class="btn" type="button"></button></div>
+<div class="line" id="line" role="img"></div>
+<dl class="facts" id="facts"></dl>
+<form class="acts"><fieldset class="seg"><legend>Change something</legend><div id="acts"></div></fieldset><div class="act"><p class="lead"></p><label class="amt"><output class="num"></output><input type="range" aria-label="Amount"></label><button class="btn"></button></div></form>
+<p class="small dog" id="dog"></p><div class="row" id="others"></div></section>
+
+<form id="open" hidden><div><h2>Open a loan.</h2></div><div class="lab-ui"><label for="o-btc">Put up<output class="num" id="o-btc-out"></output><input type="range" id="o-btc" min="0.005" step="0.005"></label>
+<label for="o-pct">Borrow this much of its value<output class="num" id="o-pct-out"></output><input type="range" id="o-pct" min="10" max="70" step="1" value="60"></label><button class="btn">Open it</button></div><p class="lead" id="o-say"></p></form>
+
+<section class="fine"><p class="small">When you set up the reflex, this page makes a key, signs one order with it, hands the order to Nado and deletes the key. That takes about 20 seconds. If someone had hacked this website, they could copy the key in that time. It’s one of the reasons this is pretend money. <a href="/risks/">The rest are here.</a></p><p class="small">Nado doesn’t allow trading from the US or Canada.</p></section>
+</div></main><!--@footer--><script type="module" src="/src/loan.ts"></script></body></html>

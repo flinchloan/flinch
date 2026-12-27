@@ -1,0 +1,16 @@
+# keys and local test state: never upload these
+.env
+.env.*
+state/
+
+# rebuilt by the commands in README.md
+node_modules/
+dist/
+out/
+cache/
+broadcast/
+
+.vercel/
+.playwright-mcp/
+.DS_Store
+*.log

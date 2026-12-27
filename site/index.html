@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><!--@head-->
+<title>Flinch, the bitcoin loan with reflexes</title><meta name="description" content="Borrow dollars against your bitcoin on Ink. If the price dives, your loan flinches first."><meta property="og:title" content="Flinch, the bitcoin loan with reflexes"></head>
+<body class="home"><!--@nav-->
+<main id="main">
+<section class="hero">
+  <div class="hero-top wrap"><h1>The bitcoin loan with reflexes.</h1>
+    <div class="say"><p class="lead">Borrow dollars against your bitcoin on Ink. If the price dives, your loan flinches: it opens a short the size of your bitcoin, and the rest of the fall mostly passes you by.</p>
+    <a class="btn" href="#crash">Watch it dodge a crash</a><p class="small">Prototype. You can <a href="/loan/">try it with test money</a>, but not the real kind.</p></div></div>
+  <div class="mark" id="mark" aria-label="flinch" role="group"></div>
+</section>
+
+<section class="pre on-ink"><h2>“Don’t flinch,” they said. Then they got liquidated.</h2>
+  <p class="lead">On 9 October 2026 bitcoin was $82,390. Picture two people who each put up one coin and borrowed $49,434 that morning. One took a loan on Kraken’s terms. The other took a loan that flinches. Scroll through their next 60 days.</p>
+  <p class="small">A replay using real hourly prices. The borrowers are made up, and Kraken only launched its loan in December, so this puts its launch terms on an earlier crash.</p></section>
+
+<section class="crash" id="crash" aria-label="Crash replay, 9 October to 8 December 2026"><div class="stage">
+  <div class="half" id="L"><div class="top-l"><span class="who">Kraken-style loan</span><span class="mood" aria-hidden="true">Calm</span></div><span class="eyebox"></span><div class="kept"><span class="num">$82,390</span><span>still theirs, counting the cash they borrowed</span></div></div>
+  <div class="half" id="R"><canvas></canvas><div class="top-l"><span class="who">Flinch loan</span><span class="mood" aria-hidden="true">Calm</span></div><span class="eyebox"></span><div class="kept"><span class="num">$82,390</span><span>still theirs, counting the cash they borrowed</span></div></div>
+  <div class="tape"><div class="say"><span class="date">9 October 2026</span><span class="num" id="btc">$82,390</span><p class="cap"></p></div><div class="plot"><svg role="img" aria-label="Bitcoin price falling from $82,390 to about $46,800 over 60 days"></svg></div></div>
+</div></section>
+
+<section class="many" id="many"><div class="many-top"><div class="count"><span class="num" id="dead">14</span><h2 id="deadline">of 102 loans got liquidated.</h2></div>
+  <div class="many-ctl"><p class="lead">We opened a pretend loan every week from November 2024, borrowed 60% of the bitcoin, and ran each one for 60 days. Every eye is one loan. Tap one to replay it.</p>
+  <fieldset class="seg"><legend>Hold the same loans as</legend>
+    <label><input type="radio" name="mode" value="kraken" checked><span>Kraken-style loan</span></label><label><input type="radio" name="mode" value="plain"><span>Same loan on Nado</span></label><label><input type="radio" name="mode" value="flinch"><span>On Nado, with the reflex</span></label></fieldset></div></div>
+  <div class="shoal" id="shoal"></div>
+  <div class="key" id="key"></div>
+  <div class="two"><div><h3>Moving the loan already helps</h3><p>Nado lets your debt reach 97% of your bitcoin before it steps in. Tydro, where Kraken’s loans live, stops at 87%. That alone takes 14 liquidations down to 3.</p></div>
+  <div><h3>The reflex isn’t free</h3><p>It fired in 30 of these loans. In 20 of them, doing nothing would have ended better, because bitcoin bounced and the short missed it. So the reflex is a switch, and it’s yours to flip.</p></div></div>
+  <p class="small">A simplified model on one price history. Interest and trading fees are counted. The running cost of holding the short isn’t.</p></section>
+
+<section class="decoy on-ink"><div class="twin" aria-hidden="true"><img class="real" src="/art/octopus-pink.webp" alt="" loading="lazy" width="912" height="857"><img class="fake" src="/art/octopus-blot-gold.webp" alt="" loading="lazy" width="1000" height="945"></div>
+  <div class="txt"><h2>Bite the ink, not me.</h2><p class="lead">Some squid and cuttlefish don’t just hide behind their ink. They squirt a blob about the size and shape of themselves, then jet away while the predator bites it. Biologists call it a pseudomorph, a false body.</p>
+  <p class="lead">Ours is a short position the size of your bitcoin. When the price falls, the short gains about what your coin loses. The crash bites the decoy.</p><p><a class="btn" href="/how-it-works/">See how it works</a></p></div></section>
+
+<section class="rate"><h2>Cheaper while nothing’s happening, too.</h2>
+  <div class="ctl"><label for="amt">If you borrowed</label><output class="num" id="amtOut" for="amt">$10,000</output><input type="range" id="amt" min="1000" max="250000" step="1000" value="10000"></div>
+  <div class="bars" aria-live="polite"><div class="bar"><div class="lab"><span>Kraken, 6.5% a year</span><span id="kCost">$650</span></div><i id="kBar" style="--c:var(--hot);--w:100%"></i></div>
+  <div class="bar"><div class="lab"><span id="fLab">Flinch, 3.85% a year</span><span id="fCost">$385</span></div><i id="fBar" style="--c:var(--ink);--w:59%"></i></div></div>
+  <p class="lead" id="save">You’d keep $265 a year.</p><p class="small" id="src">Nado’s rate was 2.85% on 26 December 2026, plus the 1% we plan to charge. Both rates can change, and Nado’s climbs fast if a lot more people borrow. Nado doesn’t allow trading from the US or Canada.</p></section>
+
+<section class="now"><h2>What’s real today</h2><div class="ledger">
+  <div><h3>Works</h3><ul data-mood="open"><li><a href="/loan/">The whole loan, with test money</a>. Borrow, repay, switch the reflex on and off, get your bitcoin back.</li><li>It flinched by itself. On Nado’s test exchange the price fell, and a loan opened a short the size of its bitcoin with nobody touching it.</li><li>The reflex runs without anyone holding a key to your loan. Not even us.</li><li>On a copy of Ink’s live chain, a contract borrowed up to 94% of its bitcoin’s value from Nado.</li><li>Nado turned down a 99% loan, as it should.</li><li>The crash replay matches a second version we wrote separately.</li></ul></div>
+  <div><h3>Not yet</h3><ul data-mood="shut"><li>Flinching with real money, or in a real crash.</li><li>An outside audit and legal review.</li><li>Looking after anyone’s money. Please don’t send us any.</li><li>A use in the app for <a href="/token/">$FLINCH, our token</a>.</li></ul></div></div></section>
+
+<section class="poke"><h2 id="pokeText">Go on. Poke it.</h2><button type="button" id="pokeEye" aria-label="Poke the eye"></button></section>
+</main><!--@footer--><div class="tip" id="tip" role="status"></div>
+<script type="module" src="/src/home.ts"></script></body></html>

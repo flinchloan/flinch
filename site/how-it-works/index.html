@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><!--@head-->
+<title>How it works | Flinch</title><meta name="description" content="A bitcoin loan that opens a short the size of your coin when the price dives. The four steps, with real numbers."><meta property="og:title" content="How a loan learns to flinch"></head>
+<body><!--@nav-->
+<main id="main">
+<div class="page-head"><h1>How a loan learns to flinch.</h1><p class="lead">Four steps. You can <a href="/loan/">try them all with test money</a>, and the end of this page says what’s still unproven.</p></div>
+
+<section class="beats" aria-label="The four steps">
+  <div class="beat"><span data-eye="open"></span><div><h2>It takes your bitcoin and hands you dollars.</h2><p class="lead">Your bitcoin sits in its own account on Nado, Ink’s main exchange. A contract owns that account for you, and borrows digital dollars called USDT0 against it. Nobody else’s loan shares the account.</p></div></div>
+  <div class="beat"><span data-eye="wary"></span><div><h2>It plans the flinch, then loses the key.</h2><p class="lead">Your browser makes a key and signs one order with it: if bitcoin falls to this price, short this much. Then it deletes the key. Nado holds the order and watches the price. We never see the key, so we can’t trade with your loan, and neither can anyone who breaks into our server.</p></div></div>
+  <div class="beat hotbeat"><span data-eye="flinch"></span><div><h2>At 78%, it flinches.</h2><p class="lead">Borrow $60 against $100 of bitcoin and your debt is at 60%. As bitcoin falls, that number climbs, and at 97% Nado starts selling your coin. Ours acts at 78%. It opens a short, a bet that bitcoin will fall, exactly the size of your bitcoin. From then on, each dollar your coin loses is roughly a dollar the short gains. Your bitcoin isn’t sold, and Nado counts both sides together.</p></div></div>
+  <div class="beat"><span data-eye="open"></span><div><h2>Then it holds until you say so.</h2><p class="lead">If bitcoin keeps falling, most of the fall misses you. If it comes back, you miss that too, until you close the short. That’s the price of having reflexes.</p><p>Our first version closed the short by itself after a 5% bounce. Then we checked our own replays: every time, it had to open again within a day, so all it did was pay fees. We took it out.</p></div></div>
+</section>
+
+<section class="now on-ink"><h2>The same thing, in dollars</h2>
+  <p class="lead">One bitcoin, put up on 9 October 2026, with 60% of its value borrowed. This is the crash from the home page.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col"></th><th scope="col">9 Oct<br>Loan starts</th><th scope="col">14 Nov<br>It flinches</th><th scope="col">8 Dec<br>Day 60</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Your bitcoin is worth</th><td>$82,390</td><td>$63,519</td><td>$46,818</td></tr>
+      <tr><th scope="row">The short has gained</th><td>$0</td><td>$0</td><td>$16,701</td></tr>
+      <tr><th scope="row">The cash you borrowed</th><td>$49,434</td><td>$49,434</td><td>$49,434</td></tr>
+      <tr><th scope="row">What you owe</th><td>−$49,434</td><td>−$49,626</td><td>−$49,748</td></tr>
+      <tr><th scope="row">Trading fees</th><td>$0</td><td>−$54</td><td>−$54</td></tr>
+      <tr class="sum"><th scope="row">What’s yours</th><td>$82,390</td><td>$63,273</td><td>$63,151</td></tr>
+      <tr><th scope="row">On a Kraken-style loan</th><td>$82,390</td><td>$63,194</td><td>$49,747</td></tr>
+    </tbody></table></div>
+  <p class="small">The first $19,000 of the fall still hurts, because the loan hasn’t flinched yet. The cost of holding the short isn’t included. <a href="/replay/?d=2026-10-09&amp;b=60&amp;h=3">Replay this one yourself</a>.</p>
+</section>
+
+<section class="decoy squid"><div class="txt"><h2>Why there’s a squid in this.</h2><p class="lead">A startled squid doesn’t fight, and it doesn’t freeze. It leaves something its own size for the predator to bite, and goes. We thought a loan could do that.</p><p class="lead">The W in our logo is a real pupil, too. Cuttlefish have them. It also happens to look like a crash and a recovery.</p></div>
+  <div class="art squid-art" style="--m:url(/art/squid-ink.webp)" aria-hidden="true"></div></section>
+
+<section class="now on-foam"><h2>What’s been tested</h2><div class="ledger">
+  <div><h3>Done</h3><ul data-mood="open"><li>On 26 December 2026, on Nado’s test exchange, a contract put up 0.1 test bitcoin and borrowed 70% of its value. The reflex left it alone.</li><li>We borrowed up to 80%. The reflex noticed and opened a 0.1 bitcoin short. A stranger’s key was refused.</li><li>We signed an order with a one-time key, deleted the key, and Nado kept the order. Trying to fire a copy of it early was refused.</li><li>Then the price fell and it went off by itself. The order was waiting at $49,496, and 59 minutes after we signed it the short opened at $49,430. We’d set the price close on purpose, so we wouldn’t have to wait for a crash.</li><li>We ran the <a href="/loan/">loan page</a> from opening to getting the bitcoin back, including refreshing it halfway through.</li><li>A watchdog checks every test loan every few seconds, day and night. It has no key, so all it can do is look.</li><li>On a copy of Ink’s live chain, a contract borrowed 60%, 85% and 94%. Nado refused 99%.</li></ul></div>
+  <div><h3>Still to prove</h3><ul data-mood="shut"><li>Flinching in a real crash, when everyone is selling at once.</li><li>Nado firing thousands of these orders at the same moment.</li><li>That nobody could tamper with this website during the seconds a key exists.</li><li>Everything an outside auditor would find.</li></ul></div></div>
+  <div class="qs"><details><summary>Can I use it now?</summary><p>Only with <a href="/loan/">test money</a>. If a site or an account asks you to send real bitcoin to Flinch, it’s a scam.</p></details>
+  <details><summary>Is there a token?</summary><p>Yes, $FLINCH. It has no use in the app today. The official address, and what we earn from it, are on <a href="/token/">the token page</a>.</p></details>
+  <details><summary>Can I still be liquidated?</summary><p>Yes. The short could fail to open, cost a lot to hold, or lose some of its gains if Nado has to share out losses. Interest also keeps adding to your debt. <a href="/risks/">Here’s everything we know can go wrong</a>.</p></details>
+  <details><summary>Why Nado, when Kraken’s loans use Tydro?</summary><p>Nado is an exchange that also lends, so your bitcoin, your debt and the short can live in one account and offset each other. On Tydro, the short would have to sit somewhere else and need its own deposit.</p></details></div>
+</section>
+</main><!--@footer--><script type="module" src="/src/plain.ts"></script></body></html>

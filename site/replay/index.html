@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><!--@head-->
+<title>Crash replay | Flinch</title><meta name="description" content="Pick any day since November 2024, borrow against a bitcoin, and see what the next 60 days would have done to you."><meta property="og:title" content="Pick a day. Crash it."></head>
+<body class="on-ink"><!--@nav-->
+<main id="main">
+<div class="page-head tight"><h1>Pick a day. Crash it.</h1><p class="lead">You own one bitcoin and borrow against it. Choose when, and how much. We’ll run the next 60 days with real hourly prices.</p></div>
+<section class="wrap" style="display:grid;gap:clamp(28px,3.4vw,54px);padding-bottom:clamp(80px,9vw,150px)">
+  <div class="lab-ui"><label for="d">Start on<output class="num" id="dOut"></output><input type="range" id="d" min="0" step="1"></label>
+  <label for="b">Borrow this much of its value<output class="num" id="bOut"></output><input type="range" id="b" min="30" max="80" step="1" value="60"></label>
+  <label class="tog" for="r"><input type="checkbox" id="r" checked><span id="rEye"></span><span id="rOut"></span></label></div>
+  <h2 id="verdict" aria-live="polite" style="font-size:clamp(28px,4vw,64px)"></h2>
+  <div><p style="margin-bottom:14px"><b>What you’d still have,</b> counting the cash you borrowed</p><div class="chart" id="chart"><svg role="img" aria-labelledby="verdict"></svg></div></div>
+  <div class="res" id="res"></div>
+  <details><summary>Show the numbers as a table</summary><div style="overflow-x:auto"><table id="tbl"></table></div></details>
+  <p class="small">A simplified model on past prices, and the past doesn’t repeat. Kraken-style loans use 6.5% interest, Tydro’s 87% limit and its 5% penalty. Ours uses 3.85%, Nado’s 97% limit, and trading fees. The running cost of holding the short isn’t counted.</p>
+</section></main><!--@footer--><div class="tip" id="tip"></div><script type="module" src="/src/replay.ts"></script></body></html>
