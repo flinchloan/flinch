@@ -1,16 +1,34 @@
 import { concatHex, hashTypedData, numberToHex, padHex, stringToHex, type Address, type Hex } from 'viem'
 import type { PrivateKeyAccount } from 'viem/accounts'
 
-export const TESTNET = {
+export type Net = { name: 'test' | 'ink'; chain: string; explorer: string; chainId: number; rpc: string; gateway: string; trigger: string; endpoint: Address; usdt0: Address; btc: Address }
+export const TESTNET: Net = {
+  name: 'test', chain: 'Ink Sepolia', explorer: 'https://explorer-sepolia.inkonchain.com',
   chainId: 763373,
   rpc: 'https://rpc-gel-sepolia.inkonchain.com',
   gateway: 'https://gateway.test.nado.xyz/v1',
   trigger: 'https://trigger.test.nado.xyz/v1',
-  endpoint: '0x698D87105274292B5673367DEC81874Ce3633Ac2' as Address,
-  usdt0: '0x60F50F902b2E91aef7D6c700Eb22599e297fa86F' as Address,
-  btc: '0x48C1dCfD50c2F19f1CF710Dd8e690ae900D0314A' as Address, // WBTC here, kBTC on mainnet
+  endpoint: '0x698D87105274292B5673367DEC81874Ce3633Ac2',
+  usdt0: '0x60F50F902b2E91aef7D6c700Eb22599e297fa86F',
+  btc: '0x48C1dCfD50c2F19f1CF710Dd8e690ae900D0314A', // WBTC here, kBTC on mainnet
 }
-export type Net = typeof TESTNET
+/** Real money. `npm run facts` checks every line of this against the chain and against Nado. */
+export const MAINNET: Net = {
+  name: 'ink', chain: 'Ink', explorer: 'https://explorer.inkonchain.com',
+  chainId: 57073,
+  rpc: 'https://rpc-gel.inkonchain.com',
+  gateway: 'https://gateway.prod.nado.xyz/v1',
+  trigger: 'https://trigger.prod.nado.xyz/v1',
+  endpoint: '0x05ec92D78ED421f3D3Ada77FFdE167106565974E',
+  usdt0: '0x0200C29006150606B650577BBE7B6248F58470c1',
+  btc: '0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98',
+}
+/** Leaving it out means the test network, so real money is never the default. A typo stops everything. */
+export function netFor(name: string | undefined): Net {
+  if (name === undefined || name === 'test') return TESTNET
+  if (name === 'ink') return MAINNET
+  throw new Error(`"${name}" isn't a network. Use "test" or "ink".`)
+}
 export const USDT0 = 0, BTC = 1, PERP = 2
 const E18 = 10n ** 18n
 export const num = (x18: string | bigint) => Number(BigInt(x18)) / 1e18

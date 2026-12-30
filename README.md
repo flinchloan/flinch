@@ -15,6 +15,10 @@ It runs on Ink's test network with test money. Nobody outside has audited it, so
 2. A one-time key, made in your browser, signs a single order in advance: if the loan's debt reaches 78% of the bitcoin's value, open a short the size of the bitcoin. Nado holds the order and your browser deletes the key.
 3. If the price falls that far, Nado opens the short. From then on the loan and the short move in opposite directions. It stays open until you say so.
 
+## Limits
+
+A factory is given two limits when it's put up: the most bitcoin one loan can open with, and the most all of its loans can ever open with. Nobody can change them, including us. A loan can always be repaid, and it can add as much bitcoin again as it opened with. There's no factory on the real network yet, so the page for it in `site/ink/` says it isn't open.
+
 ## What's here
 
 | Folder | What's in it |
@@ -32,6 +36,8 @@ cd contracts && forge test
 cd ../reflex && npm install && npm test
 cd ../site && npm install && npm test && npm run dev
 ```
+
+`forge test` runs every contract test twice: on a private copy of Ink's test network, and on a private copy of the real one, with Nado's own contracts. `npm run facts` in `reflex/` checks every address and rule we rely on against the chain and against Nado. `npm run rehearse` takes one test loan from open to close on Nado's test exchange.
 
 To deploy your own factory on Ink Sepolia, run `forge build` in `contracts/`. Then put a throwaway key with some test ETH in `reflex/.env` as `BORROWER_KEY=0x...` and run `npm run deploy` in `reflex/`. If you change the shared code in `reflex/src/`, run `npm run sync` in `site/`.
 

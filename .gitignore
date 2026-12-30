@@ -6,6 +6,7 @@ state/
 # rebuilt by the commands in README.md
 node_modules/
 dist/
+dist-ink/
 out/
 cache/
 broadcast/

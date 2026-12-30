@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { judge, readOrders, type Waiting } from '../src/judge.ts'
 import { shouldRing } from '../src/alarm.ts'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { accountId, MAINNET, TESTNET } from '../src/nado.ts'
+import { passSigner, signPass } from '../src/plan.ts'
 const now = 1_800_000_000, day = 86400
 const order = (o: Partial<Waiting> = {}): Waiting => ({ digest: '0x1', status: 'waiting_price', trigger: 38692, size: 1, expires: now + 59 * day, updated: now - 3600, ...o })
 const loan = (o = {}) => ({ btc: 1, owed: 30000, short: 0, ...o }), at = (price: number, orders: Waiting[] | null, l = loan()) => judge(l, price, orders, now)
@@ -39,4 +42,10 @@ test('reads what Nado sends back', () => {
 test('the alarm rings once at the start, then hourly', () => {
   const rings = Array.from({ length: 36 }, (_, i) => 40 + i * 300).filter((s) => shouldRing(s))
   assert.deepEqual(rings, [40, 3640, 7240])
+})
+test('a pass says who signed it, and only for the network it was signed on', async () => {
+  const key = privateKeyToAccount(generatePrivateKey()), pass = await signPass(TESTNET, key, accountId(key.address), 1_900_000_000_000)
+  assert.equal(await passSigner(TESTNET, pass), key.address)
+  assert.notEqual(await passSigner(MAINNET, pass), key.address)
+  assert.notEqual(await passSigner(TESTNET, { ...pass, recvTime: '1900000000001' }), key.address)
 })

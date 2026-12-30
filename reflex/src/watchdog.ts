@@ -4,13 +4,15 @@
  */
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { createPublicClient, http, type Address } from 'viem'
-import { FACTORY_ABI } from './abi.ts'
-import { FACTORY } from './deployed.ts'
+import { createPublicClient, http, isAddressEqual, type Address } from 'viem'
+import { FACTORY_ABI, LOAN_ABI } from './abi.ts'
+import { FACTORIES } from './deployed.ts'
 import { judge, readOrders, type Verdict, type Waiting } from './judge.ts'
-import { accountId, market, position, TESTNET as net, type Position } from './nado.ts'
-import { listOrders, type Pass } from './plan.ts'
+import { accountId, market, netFor, position, type Position } from './nado.ts'
+import { listOrders, passSigner, type Pass } from './plan.ts'
 
+const net = netFor(process.env.NET), FACTORY = (process.env.FACTORY ?? FACTORIES[net.name]?.address) as Address
+if (!FACTORY) throw new Error(`There is no factory on ${net.chain} yet`)
 const EVERY = 4000, FILE = `${process.env.DATA_DIR ?? './state'}/passes.json`, PORT = Number(process.env.PORT ?? 8080)
 type Loan = { address: Address; pass?: Pass; orders: Waiting[] | null; ordersAt: number; seenAt: number; since: number; v?: Verdict; p?: Position }
 const loans = new Map<string, Loan>(), chain = createPublicClient({ transport: http(net.rpc, { timeout: 8000 }) })
@@ -75,7 +77,11 @@ async function takePass(body: string) {
   const l = loans.get(k)
   if (!l) throw new Error('Not one of our loans')
   const pass = { sender, recvTime, signature }
-  l.orders = readOrders(await listOrders(net, pass)) // Nado checks the signature for us
+  // Only the key the borrower linked can hand one over. Otherwise anyone could swap in a dud and blind us to this loan.
+  const [signer, guard] = await Promise.all([passSigner(net, pass), chain.readContract({ address: l.address, abi: LOAN_ABI, functionName: 'guard' })])
+  if (!isAddressEqual(signer, guard)) throw new Error('Signed by the wrong key')
+  if (Number(recvTime) < Date.now() + 86400_000) throw new Error('That pass runs out too soon')
+  l.orders = readOrders(await listOrders(net, pass))
   l.ordersAt = Date.now(); l.pass = pass; saved[k] = pass
   writeFileSync(FILE + '.new', JSON.stringify(saved)); renameSync(FILE + '.new', FILE)
   await check(l)
@@ -100,7 +106,7 @@ export const server = createServer((req, res) => {
 })
 
 if (import.meta.main) {
-  server.listen(PORT, () => log(`Watching ${FACTORY} on port ${PORT}`))
+  server.listen(PORT, () => log(`Watching ${FACTORY} on ${net.chain}, port ${PORT}`))
   process.on('SIGTERM', () => process.exit(0))
   for (;;) {
     const t = Date.now()

@@ -1,10 +1,14 @@
 /** The wallet and the chain. Everything that costs gas goes through `send`. */
-import { createPublicClient, createWalletClient, custom, defineChain, encodeFunctionData, http, numberToHex, type Abi, type Address, type EIP1193Provider, type Hex } from 'viem'
+import { createPublicClient, createWalletClient, custom, defineChain, encodeFunctionData, http, numberToHex, zeroAddress, type Abi, type Address, type EIP1193Provider, type Hex } from 'viem'
 import { FACTORY_ABI, LOAN_ABI, TOKEN_ABI } from './reflex/abi.ts'
-import { FACTORY } from './reflex/deployed.ts'
-import { TESTNET as net } from './reflex/nado.ts'
+import { FACTORIES } from './reflex/deployed.ts'
+import { netFor } from './reflex/nado.ts'
 
-export const chain = defineChain({ id: net.chainId, name: 'Ink Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [net.rpc] } }, blockExplorers: { default: { name: 'Ink explorer', url: 'https://explorer-sepolia.inkonchain.com' } } })
+/** The page says which network it's for, with <body data-net="ink">. Without that it's the test one. */
+export const net = netFor(document.body.dataset.net), test = net.name === 'test'
+export const LIMITS = FACTORIES[net.name]?.limits ?? false, FACTORY = FACTORIES[net.name]?.address ?? zeroAddress
+
+export const chain = defineChain({ id: net.chainId, name: net.chain, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [net.rpc] } }, blockExplorers: { default: { name: 'Ink explorer', url: net.explorer } } })
 export const pub = createPublicClient({ chain, transport: http(net.rpc, { retryCount: 4 }), pollingInterval: 1000 })
 
 export type Found = { name: string; icon?: string; provider: EIP1193Provider }
@@ -39,6 +43,16 @@ async function onInk(provider: EIP1193Provider) {
   }
 }
 
+/** Puts a new contract on the chain and returns its address. Only the deploy page uses it. */
+export async function create(abi: Abi, bytecode: Hex, args: unknown[]) {
+  const { provider, me } = wallet!
+  await onInk(provider)
+  const hash = await createWalletClient({ chain, transport: custom(provider), account: me }).deployContract({ abi, bytecode, args } as any)
+  const r = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 })
+  if (r.status !== 'success' || !r.contractAddress) throw new Error('The transaction failed on Ink. Nothing was put up.')
+  return r.contractAddress
+}
+
 export async function send(address: Address, abi: Abi, functionName: string, args: unknown[]) {
   const { provider, me } = wallet!
   await onInk(provider)
@@ -60,13 +74,16 @@ export async function allow(token: Address, spender: Address, amount: bigint) {
   if ((await read(token, TOKEN_ABI, 'allowance', [me(), spender])) < amount) await send(token, TOKEN_ABI, 'approve', [spender, amount])
 }
 export const call = (functionName: string, args: unknown[]): Hex => encodeFunctionData({ abi: LOAN_ABI, functionName, args } as any)
-export { FACTORY, FACTORY_ABI, LOAN_ABI, TOKEN_ABI, net }
+export { FACTORY_ABI, LOAN_ABI, TOKEN_ABI }
 
 /** Wallet and network errors, in words. */
 export function plainError(e: any): string {
   const all = [e, e?.cause, e?.cause?.cause, e?.walk?.()].filter(Boolean), text = all.map((x) => x.shortMessage ?? x.message ?? '').join(' ')
   if (all.some((x) => x.code === 4001) || /user rejected|denied/i.test(text)) return 'You said no in your wallet, so nothing happened.'
-  if (/insufficient funds|gas required exceeds/i.test(text)) return 'Not enough test ETH for the network fee.'
+  if (/insufficient funds|gas required exceeds/i.test(text)) return `Not enough ${test ? 'test ' : ''}ETH for the network fee.`
+  if (/LoanTooBig/.test(text)) return 'That’s more bitcoin than one loan can open with.'
+  if (/FactoryFull/.test(text)) return 'Flinch has taken in all the bitcoin it’s allowed for now, so no new loan can open.'
+  if (/TooMuchBitcoin/.test(text)) return 'This loan can’t take any more bitcoin. Repaying has no limit.'
   if (/timed? ?out|failed to fetch|http request failed/i.test(text)) return 'Couldn’t reach the network. Check your connection and try again.'
   return (e?.shortMessage ?? e?.message ?? String(e)).slice(0, 240)
 }

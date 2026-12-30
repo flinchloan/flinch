@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {IERC20, INadoEndpoint, SafeToken} from "./Nado.sol";
 
-/// @title One borrower's bitcoin loan. UNAUDITED PROTOTYPE, testnet only.
+/// @title One borrower's bitcoin loan. UNAUDITED. Not for other people's money until an outside audit is done.
 /// @notice This contract owns a Nado account that holds the bitcoin and the debt. Only the borrower can move money.
 ///
 /// The reflex is an order signed in advance: "short this much if the price falls to here". Nado holds it.
@@ -29,10 +29,16 @@ contract FlinchLoan {
     IERC20 public immutable btc;
     address public immutable factory;
     address public immutable borrower;
+    /// The most bitcoin this loan will ever take in: twice what it opened with, so there's always room to add
+    /// bitcoin and save it. Repaying has no limit. Anyone can still send bitcoin to Nado for this account
+    /// without asking us, so this caps what goes through Flinch, not what a determined borrower can do.
+    uint256 public immutable maxBitcoin;
 
     /// The key last linked. Zero means none, and no reflex.
     address public guard;
     bool public started;
+    /// Every bitcoin put in so far. It doesn't go down when bitcoin is taken back.
+    uint256 public bitcoinIn;
 
     event Started(uint256 btcIn, uint256 borrowed, address guard);
     event GuardSet(address guard);
@@ -43,17 +49,19 @@ contract FlinchLoan {
     error NotBorrower();
     error NotFactory();
     error AlreadyStarted();
+    error TooMuchBitcoin();
 
     modifier onlyBorrower() {
         if (msg.sender != borrower) revert NotBorrower();
         _;
     }
 
-    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_, address borrower_) {
+    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_, address borrower_, uint256 maxBitcoin_) {
         endpoint = endpoint_;
         usdt0 = usdt0_;
         btc = btc_;
         borrower = borrower_;
+        maxBitcoin = maxBitcoin_;
         factory = msg.sender;
     }
 
@@ -64,7 +72,7 @@ contract FlinchLoan {
         if (msg.sender != factory) revert NotFactory();
         if (started) revert AlreadyStarted();
         started = true;
-        _deposit(BTC_ID, btc, btcIn);
+        _depositBitcoin(btcIn);
         _requestWithdraw(MAIN, USDT0_ID, borrow);
         if (guard_ != address(0)) _setGuard(guard_);
         emit Started(btcIn, borrow, guard_);
@@ -87,7 +95,7 @@ contract FlinchLoan {
 
     function addBitcoin(uint128 amount) external onlyBorrower {
         btc.pull(msg.sender, address(this), amount);
-        _deposit(BTC_ID, btc, amount);
+        _depositBitcoin(amount);
     }
 
     /// Nado turns away deposits worth less than $5.
@@ -135,6 +143,12 @@ contract FlinchLoan {
 
     function _payFee() private {
         usdt0.pull(msg.sender, address(this), REQUEST_FEE);
+    }
+
+    function _depositBitcoin(uint128 amount) private {
+        bitcoinIn += amount;
+        if (bitcoinIn > maxBitcoin) revert TooMuchBitcoin();
+        _deposit(BTC_ID, btc, amount);
     }
 
     function _deposit(uint32 productId, IERC20 token, uint128 amount) private {

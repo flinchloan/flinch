@@ -3,14 +3,16 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { common } from './common'
 import { eyeSVG, setMood, watch, type Mood } from './lib/eye'
 import { $, $$, clamp, usd } from './lib/util'
-import { allow, balance, call, chain, connect, FACTORY, FACTORY_ABI, findWallets, LOAN_ABI, me, net, plainError, pub, read, send, TOKEN_ABI } from './lib/chain'
+import { allow, balance, call, chain, connect, FACTORY, FACTORY_ABI, findWallets, LIMITS, LOAN_ABI, me, net, plainError, pub, read, send, test, TOKEN_ABI } from './lib/chain'
 import { arm, letGo, waitForKey } from './lib/reflex/arm.ts'
 import { judge, readOrders, type State, type Verdict, type Waiting } from './lib/reflex/judge.ts'
 import { accountId, BTC, market, position, USDT0, type Market, type Position } from './lib/reflex/nado.ts'
-import { flinchPrice, listOrders, type Pass } from './lib/reflex/plan.ts'
+import { flinchPrice, listOrders, PLAN, type Pass } from './lib/reflex/plan.ts'
 
 common()
-const DOG = 'https://watchdog-production-d72766fa.up.railway.app'
+const DOG = test ? 'https://watchdog-production-d72766fa.up.railway.app' : '' // no watchdog on the real network yet
+const DOLLARS = test ? 'test dollars' : 'USDT0', MORE = test ? ' Get more from “Fill your pockets”.' : ''
+const LEAST = 0.005, MOST = 0.5 // bitcoin. The contract may allow less
 const CHANGE = 5 // dollars. Fetching less than this isn’t worth Nado’s $2
 const MAX = 0.7, NADO = 0.97, REARM = 0.76 // letting go only re-arms if the reflex wouldn't fire again at once
 const sats = (n: number) => BigInt(Math.round(n * 1e8)), cents = (n: number) => BigInt(Math.ceil(n * 100)) * 10_000n
@@ -29,18 +31,18 @@ function newKey(then: Then): PrivateKeyAccount { const pk = generatePrivateKey()
 const dropKey = (a: Address) => store.drop('key:' + a.toLowerCase())
 
 // ---- what we know ----
-type View = { p: Position; v: Verdict; guard: Address; usd: number; btc: number; passes: boolean }
+type View = { p: Position; v: Verdict; guard: Address; usd: number; btc: number; passes: boolean; space: number }
 type Dog = { at: number; loans: Record<string, { state: State; ltv: number; trigger?: number; expires?: number }> }
-let eth = 0n, myBtc = 0, myUsd = 0, m: Market | null = null, loans: Address[] = [], cur: Address | null = null, view: View | null = null, dog: Dog | null = null, busy = false, act = ''
+let eth = 0n, myBtc = 0, myUsd = 0, room = 0, m: Market | null = null, loans: Address[] = [], cur: Address | null = null, view: View | null = null, dog: Dog | null = null, busy = false, act = ''
 const orders = new Map<string, { at: number; list: Waiting[] | null }>(), views = new Map<string, View>()
 
 async function pockets() {
   const who = me()
-  const [e, b, u, l] = await Promise.all([pub.getBalance({ address: who }), balance(net.btc, who), balance(net.usdt0, who), read(FACTORY, FACTORY_ABI, 'loansOf', [who]) as Promise<Address[]>])
-  eth = e; myBtc = Number(b) / 1e8; myUsd = Number(u) / 1e6; loans = [...l]
+  const [e, b, u, l, r] = await Promise.all([pub.getBalance({ address: who }), balance(net.btc, who), balance(net.usdt0, who), read(FACTORY, FACTORY_ABI, 'loansOf', [who]) as Promise<Address[]>, LIMITS ? read(FACTORY, FACTORY_ABI, 'room') as Promise<bigint> : sats(MOST)])
+  eth = e; myBtc = Number(b) / 1e8; myUsd = Number(u) / 1e6; loans = [...l]; room = Number(r) / 1e8
 }
 async function look(loan: Address): Promise<View> {
-  const [p, guard, u, b] = await Promise.all([position(net, accountId(loan), m!.oracle), read(loan, LOAN_ABI, 'guard'), balance(net.usdt0, loan), balance(net.btc, loan)])
+  const [p, guard, u, b, top, had_] = await Promise.all([position(net, accountId(loan), m!.oracle), read(loan, LOAN_ABI, 'guard'), balance(net.usdt0, loan), balance(net.btc, loan), LIMITS ? read(loan, LOAN_ABI, 'maxBitcoin') as Promise<bigint> : sats(MOST), LIMITS ? read(loan, LOAN_ABI, 'bitcoinIn') as Promise<bigint> : 0n])
   const pass = store.get<Pass>('pass:' + loan), had = orders.get(loan)
   if (pass && (!had || Date.now() - had.at > 12_000)) orders.set(loan, { at: Date.now(), list: await listOrders(net, pass).then(readOrders, () => null) })
   const list = orders.get(loan)?.list ?? null
@@ -48,7 +50,7 @@ async function look(loan: Address): Promise<View> {
   const seen = dog?.loans[loan]
   if (guard === zeroAddress && v.state === 'unseen') v = { ...v, state: 'off' }
   else if (v.state === 'unseen' && seen && seen.state !== 'unseen') v = { ...v, state: seen.state, order: seen.trigger ? { digest: '', status: '', trigger: seen.trigger, size: p.btc, expires: seen.expires ?? 0, updated: 0 } : undefined }
-  const out = { p, v, guard, usd: Number(u) / 1e6, btc: Number(b) / 1e8, passes: !!pass }
+  const out = { p, v, guard, usd: Number(u) / 1e6, btc: Number(b) / 1e8, passes: !!pass, space: Number(top - had_) / 1e8 }
   views.set(loan, out)
   return out
 }
@@ -72,7 +74,7 @@ async function refresh() {
 }
 let fails = 0
 const net_ok = (ok: boolean) => { fails = ok ? 0 : fails + 1 }
-const askDog = () => fetch(DOG + '/status', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()).then((j) => { dog = { at: Date.now() - (j.now - j.checked), loans: j.loans } }, () => { if (dog && Date.now() - dog.at > 30_000) dog = null })
+const askDog = async () => DOG && fetch(DOG + '/status', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()).then((j) => { dog = { at: Date.now() - (j.now - j.checked), loans: j.loans } }, () => { if (dog && Date.now() - dog.at > 30_000) dog = null })
 
 // ---- doing things ----
 let step: (text: string) => void = () => {}
@@ -114,7 +116,7 @@ const finish = (loan: Address, key: PrivateKeyAccount, then: Then) => alone(loan
   if (!r.armed) return r.why === 'too small' ? 'This loan is too small for Nado to short, so it has no reflex.' : undefined
   store.set('pass:' + loan, r.armed.pass)
   // Lets the watchdog look at the order. The order works without it.
-  for (let i = 0; i < 3; i++) { if (await fetch(DOG + '/pass', { method: 'POST', body: JSON.stringify(r.armed.pass), signal: AbortSignal.timeout(8000) }).then((x) => x.ok, () => false)) break; await wait(1500) }
+  for (let i = 0; DOG && i < 3; i++) { if (await fetch(DOG + '/pass', { method: 'POST', body: JSON.stringify(r.armed.pass), signal: AbortSignal.timeout(8000) }).then((x) => x.ok, () => false)) break; await wait(1500) }
 })
 function resume(loan: Address, guard: Address) {
   const k = store.get<{ pk: Hex; then: Then }>('key:' + guard.toLowerCase())
@@ -125,7 +127,7 @@ function resume(loan: Address, guard: Address) {
 async function change(loan: Address, title: string, calls: Hex[], o: { usd?: number; btc?: number; then?: Then; fees?: number; due?: string }) {
   await job(title, async () => {
     const dollars = cents((o.usd ?? 0) + 1 + (o.fees ?? 0))
-    if (Number(dollars) / 1e6 > myUsd) throw new Error(`That needs ${money(Number(dollars) / 1e6)} in test dollars and you have ${money(myUsd)}. Get more from “Fill your pockets”.`)
+    if (Number(dollars) / 1e6 > myUsd) throw new Error(`That needs ${money(Number(dollars) / 1e6)} in ${DOLLARS} and you have ${money(myUsd)}.${MORE}`)
     step('Letting the loan take what it needs')
     if (o.btc) await allow(net.btc, loan, sats(o.btc))
     await allow(net.usdt0, loan, dollars)
@@ -162,7 +164,7 @@ async function closeLoan(loan: Address, x: View) {
   const sat = BigInt(Math.floor(x.p.btc * 1e8 + 1e-6)), pay = owed ? [call('repay', [cents(owed)])] : []
   await job('Closing your loan', async () => {
     const need = owed + 2
-    if (need > myUsd) throw new Error(`Closing needs ${money(need)} in test dollars and you have ${money(myUsd)}. Get more from “Fill your pockets”.`)
+    if (need > myUsd) throw new Error(`Closing needs ${money(need)} in ${DOLLARS} and you have ${money(myUsd)}.${MORE}`)
     step('Letting the loan take what you owe'); await allow(net.usdt0, loan, cents(need))
     step(owed ? 'Paying it off and asking for your bitcoin' : 'Asking for your bitcoin')
     await send(loan, LOAN_ABI as any, 'multicall', [[...pay, call('setGuard', [zeroAddress]), call('withdraw', [BTC, sat])]])
@@ -186,7 +188,8 @@ function actions(loan: Address, x: View): Record<string, Act> {
   }
   const most = Math.min(p.owed * 1.001 + 1, myUsd - 1)
   if (p.owed > 1 && most > 5) out.repay = { label: 'Repay', button: 'Repay it', range: [5, most, Math.max(5, most * 0.25), 0.01], show: money, say: 'Less debt, so the price has further to fall before anything happens. The order gets signed again to match.', go: (n) => change(loan, 'Repaying', [call('repay', [cents(n)])], { usd: n }) }
-  if (p.owed > 1 && myBtc >= 0.001) out.add = { label: 'Add bitcoin', button: 'Add it', range: [0.001, Math.min(myBtc, 0.5), Math.min(0.01, myBtc), 0.001], show: (n) => coin(n) + ' bitcoin', say: 'More bitcoin behind the same debt.', go: (n) => change(loan, 'Adding bitcoin', [call('addBitcoin', [sats(n)])], { btc: n }) }
+  const spare = Math.floor(Math.min(myBtc, x.space) * 1000) / 1000
+  if (p.owed > 1 && spare >= 0.001) out.add = { label: 'Add bitcoin', button: 'Add it', range: [0.001, spare, Math.min(0.01, spare), 0.001], show: (n) => coin(n) + ' bitcoin', say: 'More bitcoin behind the same debt.', go: (n) => change(loan, 'Adding bitcoin', [call('addBitcoin', [sats(n)])], { btc: n }) }
   if (room > 6 && p.btc > 0) out.more = { label: 'Borrow more', button: 'Borrow it', range: [5, Math.floor(room), Math.min(Math.floor(room), 50), 1], show: usd, say: `Up to ${pct(MAX)} of your bitcoin’s value. The order gets signed again, at a higher price.`, go: (n) => change(loan, 'Borrowing more', [call('withdraw', [USDT0, BigInt(Math.floor(n)) * 1_000_000n])], { fees: 1, due: 'dollars' }) }
   if (v.state === 'armed') out.off = { label: 'Turn off the reflex', button: 'Turn it off', say: `Cancels the waiting order. After that it’s an ordinary loan, and Nado starts selling at ${usd(p.owed / (NADO * p.btc))}. Costs $1.`, go: () => job('Turning off the reflex', async () => { step('Letting the loan take Nado’s $1 fee'); await allow(net.usdt0, loan, 1_000_000n); step('Confirm it in your wallet'); await send(loan, LOAN_ABI as any, 'setGuard', [zeroAddress]); step('Waiting for Nado to cancel the order'); await waitForKey(net, loan, zeroAddress) }) }
   if (p.btc > 1e-6) out.close = { label: p.owed > 1 ? 'Close the loan' : 'Take back the bitcoin', button: p.owed > 1 ? 'Pay it off' : 'Take it back', say: p.owed > 1 ? `Pays back ${money(p.owed)}${p.short ? ', closes the short' : ''} and sends your bitcoin home. Costs $2 in Nado fees${p.short ? ', plus $1 for the key' : ''}.` : 'Nothing owed. It takes Nado about two minutes to send it.', go: () => closeLoan(loan, x) }
@@ -244,13 +247,13 @@ function drawActs(loan: Address, x: View) {
 function draw() {
   const on = !!m
   $('#pockets').hidden = !on
-  $('#pockets').classList.toggle('full', eth > 0n && myBtc >= 0.005 && myUsd >= 5)
+  $('#pockets').classList.toggle('full', eth > 0n && myBtc >= LEAST && myUsd >= 5)
   $('#p-eth b').textContent = (Number(eth) / 1e18).toLocaleString('en-US', { maximumFractionDigits: 5 }); $('#p-btc b').textContent = coin(myBtc); $('#p-usd b').textContent = usd(myUsd)
   $$<HTMLButtonElement>('#pockets button').forEach((b) => { b.disabled = busy || eth === 0n })
   const x = view, fresh = !cur || done(x ?? undefined)
   $('#loan').hidden = !cur || !x
   $('.desk').classList.toggle('has', !fresh)
-  $('#open').hidden = !on || busy || !fresh || eth === 0n || myBtc < 0.005 || myUsd < 2
+  $('#open').hidden = !on || busy || !fresh || eth === 0n || myBtc < LEAST || myUsd < 2
   if (!$('#open').hidden) drawOpen()
   if (!cur || !x) return
   const [t, say, more] = words(x), box = $('#loan')
@@ -265,33 +268,39 @@ function draw() {
   drawLine(x); drawActs(cur, x)
   $('#facts').innerHTML = x.p.btc < 1e-6 ? '' : [['Bitcoin locked', coin(x.p.btc)], ['You owe', money(Math.max(0, x.p.owed))], ['Debt against bitcoin', pct(Math.max(0, x.v.ltv))]].map(([a, b]) => `<div><dt>${a}</dt><dd class="num">${b}</dd></div>`).join('')
   const s = dog && Math.max(0, Math.round((Date.now() - dog.at) / 1000))
-  $('#dog').textContent = fails > 2 ? 'We can’t reach Nado or Ink right now, so this may be out of date.' : s === null ? 'Our watchdog isn’t answering. The order on Nado works without it.' : `Our watchdog last checked ${s < 2 ? 'just now' : `${s} seconds ago`}. It can look, but it can’t trade.`
+  $('#dog').textContent = !DOG && fails <= 2 ? 'No watchdog is checking this loan yet. The order on Nado works without one.' : fails > 2 ? 'We can’t reach Nado or Ink right now, so this may be out of date.' : s === null ? 'Our watchdog isn’t answering. The order on Nado works without it.' : `Our watchdog last checked ${s < 2 ? 'just now' : `${s} seconds ago`}. It can look, but it can’t trade.`
   const rest = loans.filter((l) => l !== cur)
   const row = $('#others'), sig = cur + rest.join() + fresh
   if (row.dataset.sig !== sig) { row.dataset.sig = sig; row.innerHTML = rest.slice(-6).reverse().map((l) => `<button type="button" class="lnk" data-l="${l}">Loan ${l.slice(0, 6)}…${l.slice(-4)}</button>`).join('') + (fresh ? '' : '<button type="button" class="lnk" data-l="new">Open another</button>') }
 }
 const oBtc = $<HTMLInputElement>('#o-btc'), oPct = $<HTMLInputElement>('#o-pct')
 function drawOpen() {
-  const top = Math.min(0.5, Math.floor(myBtc * 200) / 200)
+  const top = Math.min(MOST, Math.floor(Math.min(myBtc, room) * 200 + 1e-6) / 200), go = $<HTMLButtonElement>('#open .btn')
+  go.disabled = top < LEAST
+  if (go.disabled) { $('#o-say').textContent = 'Flinch has taken in all the bitcoin it’s allowed for now, so no new loan can open.'; return }
   if (+oBtc.max !== top) { oBtc.max = String(top); oBtc.value = String(Math.min(0.05, top)) }
   const b = +oBtc.value, s = +oPct.value / 100, p = m!.oracle, owed = b * p * s
   $('#o-btc-out').textContent = `${coin(b)} bitcoin`; $('#o-pct-out').textContent = pct(s)
-  $('#o-say').textContent = `You get ${usd(Math.floor(owed))} in test dollars. Bitcoin is at ${usd(p)}. If it falls to ${usd(flinchPrice(owed, b))}, the loan flinches. Without the reflex, Nado would start selling at ${usd(owed / (NADO * b))}.`
+  // Nado won't hold an order this small, and a loan without a reflex is just a loan
+  go.disabled = b * flinchPrice(owed, b) * PLAN.floor < m!.minUsd
+  if (go.disabled) { $('#o-say').textContent = 'That’s too small for Nado to short, so it couldn’t flinch. Put up more bitcoin, or borrow more of its value.'; return }
+  $('#o-say').textContent = `You get ${usd(Math.floor(owed))} in ${DOLLARS}. Bitcoin is at ${usd(p)}. If it falls to ${usd(flinchPrice(owed, b))}, the loan flinches. Without the reflex, Nado would start selling at ${usd(owed / (NADO * b))}.`
 }
 oBtc.oninput = oPct.oninput = () => m && drawOpen()
 $('#open').onsubmit = (e) => { e.preventDefault(); if (m) open(+oBtc.value, +oPct.value / 100) }
 $('#acts').addEventListener('change', (e) => { act = (e.target as HTMLInputElement).value; draw() })
 $('#others').addEventListener('click', (e) => { const l = (e.target as HTMLElement).dataset.l; if (!l || busy) return; if (l === 'new') { cur = null; view = null; draw(); $('#open').scrollIntoView({ behavior: 'smooth' }) } else { cur = l as Address; view = views.get(l) ?? null; refresh() } })
-$('#p-btc button').onclick = () => job('Getting test bitcoin', async () => { step('Confirm it in your wallet'); await send(net.btc, TOKEN_ABI as any, 'mint', [me(), 10_000_000n]) })
-$('#p-usd button').onclick = () => job('Getting test dollars', async () => { step('Confirm it in your wallet'); await send(net.usdt0, TOKEN_ABI as any, 'mint', [me(), 1_000_000_000n]) })
+if (test) $('#p-btc button').onclick = () => job('Getting test bitcoin', async () => { step('Confirm it in your wallet'); await send(net.btc, TOKEN_ABI as any, 'mint', [me(), 10_000_000n]) })
+if (test) $('#p-usd button').onclick = () => job('Getting test dollars', async () => { step('Confirm it in your wallet'); await send(net.usdt0, TOKEN_ABI as any, 'mint', [me(), 1_000_000_000n]) })
 
 // ---- the wallet ----
 async function start() {
   $('#wallet').hidden = true; m = null; cur = null; view = null; views.clear(); orders.clear()
   await Promise.all([askDog(), refresh()])
 }
-const wallets = await findWallets(), row = $('#wallets')
-if (!wallets.length) row.innerHTML = '<p class="lead"><b>We can’t find one in this browser.</b> Install one, then refresh.</p>'
+if (FACTORY === zeroAddress) $('#wallet').innerHTML = '<div><h2>Not open yet.</h2><p class="lead">There’s no Flinch contract on this network.</p></div>'
+const wallets = FACTORY === zeroAddress ? [] : await findWallets(), row = $('#wallets')
+if (row && !wallets.length) row.innerHTML = '<p class="lead"><b>We can’t find one in this browser.</b> Install one, then refresh.</p>'
 for (const w of wallets) {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'
   if (w.icon) { const i = new Image(24, 24); i.src = w.icon; i.alt = ''; b.append(i) }

@@ -23,13 +23,16 @@ interface IEndpointX is INadoEndpoint {
 }
 interface ISpot { struct B { int128 amount; } function getBalance(uint32, bytes32) external view returns (B memory); }
 
-/// Runs against a copy of Ink's test chain, with Nado's own deployed contracts doing the lending.
-contract FlinchLoanTest {
+/// Runs against a copy of the chain, with Nado's own deployed contracts doing the lending.
+/// The two contracts at the bottom run every test twice: on Ink's test network, and on the real one.
+abstract contract FlinchLoanTest {
     VM constant vm = VM(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
-    IEndpointX constant EP = IEndpointX(0x698D87105274292B5673367DEC81874Ce3633Ac2);
-    ISpot constant SPOT = ISpot(0x3352b2fF0fAc4ce38A6eA1C188cF4F924df54E5D);
-    IMock constant USD = IMock(0x60F50F902b2E91aef7D6c700Eb22599e297fa86F);
-    IMock constant BTC = IMock(0x48C1dCfD50c2F19f1CF710Dd8e690ae900D0314A);
+    IEndpointX internal EP;
+    ISpot internal SPOT;
+    IERC20 internal USD;
+    IERC20 internal BTC;
+    uint256 constant MAX_LOAN = 0.1e8;
+    uint256 constant MAX_TOTAL = 0.25e8;
     address constant ANA = address(0xA11A);
     address constant THIEF = address(0xBAD);
     address constant GUARD = address(0x6A6D);
@@ -38,16 +41,19 @@ contract FlinchLoanTest {
     uint256 price;
 
     function setUp() public {
-        vm.createSelectFork("https://rpc-gel-sepolia.inkonchain.com", 69274793);
-        f = new FlinchFactory(EP, USD, BTC);
-        BTC.mint(ANA, 1e8);
-        USD.mint(ANA, 100_000e6);
+        _network();
+        f = new FlinchFactory(EP, USD, BTC, MAX_LOAN, MAX_TOTAL);
+        _give(BTC, ANA, 1e8);
+        _give(USD, ANA, 100_000e6);
         vm.startPrank(ANA);
         BTC.approve(address(f), type(uint256).max);
         USD.approve(address(f), type(uint256).max);
         vm.stopPrank();
         price = uint256(int256(EP.getPriceX18(1))) / 1e18;
     }
+
+    function _network() internal virtual;
+    function _give(IERC20 token, address to, uint256 amount) internal virtual;
 
     function _open(uint256 pct, address guard) internal returns (uint128 borrow) {
         borrow = uint128(price * 1e6 / 10 * pct / 100); // 0.1 BTC of collateral
@@ -149,7 +155,7 @@ contract FlinchLoanTest {
     /// Money moved to a second account under the loan's address must still be reachable.
     function test_borrowerCanEmptyAnyAccountName() public {
         _open(60, GUARD);
-        USD.mint(address(this), 50e6);
+        _give(USD, address(this), 50e6);
         USD.approve(address(EP), 50e6);
         (bool ok,) = address(EP).call(abi.encodeWithSignature("depositCollateralWithReferral(bytes32,uint32,uint128,string)", loan.accountId("hidden"), uint32(0), uint128(50e6), "-1"));
         require(ok, "setup");
@@ -217,5 +223,103 @@ contract FlinchLoanTest {
         require(all.length == 1 && all[0] == address(loan), "wrong page");
         (all,) = f.allLoans(5, 10);
         require(all.length == 0, "past the end");
+    }
+
+    // ---- the limits ----
+
+    function test_limits_onOneLoan() public {
+        vm.prank(ANA);
+        vm.expectRevert(FlinchFactory.LoanTooBig.selector);
+        f.open(uint128(MAX_LOAN + 1), 100e6, GUARD);
+        require(f.opened() == 0, "a refused loan used up room");
+        _open(60, GUARD); // exactly the biggest allowed
+        require(loan.bitcoinIn() == MAX_LOAN && loan.maxBitcoin() == 2 * MAX_LOAN, "wrong limit");
+    }
+
+    function test_limits_onAllLoans_stayUsedUpAfterClosing() public {
+        _open(10, GUARD);
+        vm.startPrank(ANA);
+        loan.repay(uint128(uint256(-_bal(0)) / 1e12) + 10e6);
+        loan.withdraw(1, 0.1e8);
+        vm.stopPrank();
+        _process();
+        loan.collect(BTC);
+        require(BTC.balanceOf(ANA) == 1e8, "not closed");
+        _open(10, GUARD);
+        require(f.room() == 0.05e8, "wrong room");
+        vm.prank(ANA);
+        vm.expectRevert(FlinchFactory.FactoryFull.selector);
+        f.open(0.05e8 + 1, 100e6, GUARD);
+        vm.prank(ANA);
+        f.open(0.05e8, 100e6, GUARD);
+        require(f.room() == 0, "should be full");
+    }
+
+    /// Otherwise lots of tiny loans could each grow big, and the limit on all loans would mean nothing.
+    function test_limits_aSmallLoanStaysSmall() public {
+        vm.prank(ANA);
+        loan = f.open(0.01e8, 100e6, GUARD);
+        require(loan.maxBitcoin() == 0.02e8, "wrong limit");
+        vm.startPrank(ANA);
+        BTC.approve(address(loan), type(uint256).max);
+        loan.addBitcoin(0.01e8);
+        vm.expectRevert(FlinchLoan.TooMuchBitcoin.selector);
+        loan.addBitcoin(1);
+        vm.stopPrank();
+    }
+
+    /// A full factory must never stop someone saving a loan they already have.
+    function test_limits_neverBlockSavingALoan() public {
+        _open(60, GUARD);
+        FlinchLoan mine = loan;
+        _open(10, GUARD);
+        vm.prank(ANA);
+        f.open(0.05e8, 100e6, GUARD);
+        require(f.room() == 0, "should be full");
+        loan = mine;
+        vm.startPrank(ANA);
+        loan.addBitcoin(uint128(MAX_LOAN)); // as much again
+        vm.expectRevert(FlinchLoan.TooMuchBitcoin.selector);
+        loan.addBitcoin(1);
+        loan.repay(uint128(uint256(-_bal(0)) / 1e12) + 10e6); // all of it
+        vm.stopPrank();
+        _process();
+        require(_near(_bal(1), 0.2e18) && _bal(0) > 0, "not saved");
+        uint128 left = uint128(uint256(_bal(1)) / 1e10);
+        vm.prank(ANA);
+        loan.withdraw(1, left);
+        _process();
+        require(BTC.balanceOf(address(loan)) == left, "limit trapped the bitcoin");
+    }
+}
+
+contract OnTestNetwork is FlinchLoanTest {
+    function _network() internal override {
+        vm.createSelectFork("https://rpc-gel-sepolia.inkonchain.com", 69274793);
+        EP = IEndpointX(0x698D87105274292B5673367DEC81874Ce3633Ac2);
+        SPOT = ISpot(0x3352b2fF0fAc4ce38A6eA1C188cF4F924df54E5D);
+        USD = IERC20(0x60F50F902b2E91aef7D6c700Eb22599e297fa86F);
+        BTC = IERC20(0x48C1dCfD50c2F19f1CF710Dd8e690ae900D0314A);
+    }
+
+    function _give(IERC20 token, address to, uint256 amount) internal override { IMock(address(token)).mint(to, amount); }
+}
+
+/// Real Nado, real kBTC and USDT0, on a private copy of the chain. Nothing is sent to Ink.
+contract OnMainnet is FlinchLoanTest {
+    address constant CLEARINGHOUSE = 0xD218103918C19D0A10cf35300E4CfAfbD444c5fE; // holds everyone's deposits
+
+    function _network() internal override {
+        vm.createSelectFork("https://rpc-qnd.inkonchain.com", 65133238);
+        EP = IEndpointX(0x05ec92D78ED421f3D3Ada77FFdE167106565974E);
+        SPOT = ISpot(0xFcD94770B95fd9Cc67143132BB172EB17A0907fE);
+        USD = IERC20(0x0200C29006150606B650577BBE7B6248F58470c1);
+        BTC = IERC20(0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98);
+    }
+
+    function _give(IERC20 token, address to, uint256 amount) internal override {
+        vm.prank(CLEARINGHOUSE);
+        (bool ok,) = address(token).call(abi.encodeWithSignature("transfer(address,uint256)", to, amount));
+        require(ok, "no tokens");
     }
 }

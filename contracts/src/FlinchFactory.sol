@@ -4,36 +4,57 @@ pragma solidity ^0.8.28;
 import {IERC20, INadoEndpoint, SafeToken} from "./Nado.sol";
 import {FlinchLoan} from "./FlinchLoan.sol";
 
-/// @title Opens loans. UNAUDITED PROTOTYPE, testnet only.
+/// @title Opens loans. UNAUDITED. Not for other people's money until an outside audit is done.
 /// @notice Holds no money and has no owner. Each loan is its own contract that only its borrower controls.
+/// Its limits can't be changed, by us or anyone. Raising them means putting up a new factory; old loans carry on.
 contract FlinchFactory {
     using SafeToken for IERC20;
 
     INadoEndpoint public immutable endpoint;
     IERC20 public immutable usdt0;
     IERC20 public immutable btc;
+    /// The most bitcoin one loan can open with.
+    uint256 public immutable maxLoan;
+    /// The most bitcoin this factory will ever open loans with, all added up. Closing a loan doesn't make room.
+    /// Each loan can add as much again as it opened with, to save itself, so Flinch can never take in more than twice this.
+    uint256 public immutable maxTotal;
+    uint256 public opened;
 
     mapping(address borrower => address[]) private _loans;
     address[] private _all;
 
     event Opened(address indexed borrower, address loan, uint256 btcIn, uint256 borrow, address guard);
 
-    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_) {
+    error LoanTooBig();
+    error FactoryFull();
+
+    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_, uint256 maxLoan_, uint256 maxTotal_) {
         endpoint = endpoint_;
         usdt0 = usdt0_;
         btc = btc_;
+        maxLoan = maxLoan_;
+        maxTotal = maxTotal_;
     }
 
     /// Put up `btcIn` and ask for `borrow` dollars. Approve this contract for the bitcoin, plus 2 USDT0 for
     /// Nado's request fees (1 if there's no guard). The dollars land in the loan contract; `collect` pays them out.
     function open(uint128 btcIn, uint128 borrow, address guard) external returns (FlinchLoan loan) {
-        loan = new FlinchLoan(endpoint, usdt0, btc, msg.sender);
+        if (btcIn > maxLoan) revert LoanTooBig();
+        opened += btcIn;
+        if (opened > maxTotal) revert FactoryFull();
+        loan = new FlinchLoan(endpoint, usdt0, btc, msg.sender, 2 * uint256(btcIn));
         _loans[msg.sender].push(address(loan));
         _all.push(address(loan));
         btc.pull(msg.sender, address(loan), btcIn);
         usdt0.pull(msg.sender, address(loan), (guard == address(0) ? 1 : 2) * loan.REQUEST_FEE());
         loan.start(btcIn, borrow, guard);
         emit Opened(msg.sender, address(loan), btcIn, borrow, guard);
+    }
+
+    /// The biggest loan that can open right now, in bitcoin.
+    function room() external view returns (uint256) {
+        uint256 left = maxTotal - opened;
+        return left < maxLoan ? left : maxLoan;
     }
 
     function loansOf(address borrower) external view returns (address[] memory) {

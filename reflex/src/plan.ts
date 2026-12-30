@@ -3,7 +3,7 @@
  * plus a pass that can look at that order but not touch it. Then the key is thrown away, so there's nothing to steal.
  * Works in a browser as well as in Node.
  */
-import { hashTypedData, type Hex } from 'viem'
+import { hashTypedData, recoverTypedDataAddress, type Address, type Hex } from 'viem'
 import type { PrivateKeyAccount } from 'viem/accounts'
 import { PERP, call, num, snap, toX18, typedOrder, type Market, type Net, type Order } from './nado.ts'
 
@@ -35,12 +35,13 @@ export async function signFlinch(net: Net, key: PrivateKeyAccount, sender: Hex, 
 const trig = (net: Net) => ({ ...net, gateway: net.trigger })
 export const place = (net: Net, body: unknown) => call(trig(net), 'execute', body)
 
+const typedPass = (net: Net, sender: Hex, until: string) => ({
+  domain: { name: 'Nado', version: '0.0.1', chainId: net.chainId, verifyingContract: net.endpoint },
+  types: { ListTriggerOrders: [{ name: 'sender', type: 'bytes32' }, { name: 'recvTime', type: 'uint64' }] }, primaryType: 'ListTriggerOrders', message: { sender, recvTime: BigInt(until) },
+}) as const
 /** Signed permission to list this account's waiting orders until `until` (ms). It can't trade, cancel or withdraw. */
-export async function signPass(net: Net, key: PrivateKeyAccount, sender: Hex, until: number): Promise<Pass> {
-  const signature = await key.signTypedData({
-    domain: { name: 'Nado', version: '0.0.1', chainId: net.chainId, verifyingContract: net.endpoint },
-    types: { ListTriggerOrders: [{ name: 'sender', type: 'bytes32' }, { name: 'recvTime', type: 'uint64' }] }, primaryType: 'ListTriggerOrders', message: { sender, recvTime: BigInt(until) },
-  })
-  return { sender, recvTime: String(until), signature }
-}
+export const signPass = async (net: Net, key: PrivateKeyAccount, sender: Hex, until: number): Promise<Pass> =>
+  ({ sender, recvTime: String(until), signature: await key.signTypedData(typedPass(net, sender, String(until))) })
+/** Who signed a pass, so the watchdog can check it came from the key the borrower linked. */
+export const passSigner = (net: Net, p: Pass): Promise<Address> => recoverTypedDataAddress({ ...typedPass(net, p.sender, p.recvTime), signature: p.signature })
 export const listOrders = (net: Net, p: Pass) => call(trig(net), 'query', { type: 'list_trigger_orders', tx: { sender: p.sender, recvTime: p.recvTime }, signature: p.signature, product_ids: [PERP], limit: 50 })
