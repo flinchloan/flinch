@@ -56,6 +56,8 @@ async function look(loan: Address): Promise<View> {
   return out
 }
 const done = (x?: View) => !!x && x.p.exists && x.p.btc < 1e-6 && x.p.cash < CHANGE && !x.usd && !x.btc
+/** Bitcoin or dollars that have left Nado and haven't landed yet. For about two minutes no balance shows them, so this browser remembers. */
+const dueTo = (loan: Address) => { const d = store.get<{ what: string; at: number }>('due:' + loan); return d && Date.now() - d.at < 86400_000 ? d : null }
 
 let looking = false
 async function refresh() {
@@ -65,7 +67,7 @@ async function refresh() {
     [m] = await Promise.all([market(net), pockets()])
     if (!cur && loans.length) { // newest loan that isn't finished
       await Promise.all(loans.slice(-8).map(look))
-      cur = [...loans].reverse().find((l) => !done(views.get(l))) ?? null
+      cur = [...loans].reverse().find((l) => !done(views.get(l)) || dueTo(l)) ?? null
     }
     view = cur ? await look(cur) : null
     net_ok(true)
@@ -205,7 +207,7 @@ const MOOD: Record<State, Mood> = { empty: 'open', off: 'shut', unseen: 'shut', 
 function words(x: View): [title: string, say: string, more?: string] {
   const { p, v } = x, o = v.order, until = o?.expires ? new Date(o.expires * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
   if (!p.exists) return ['Opening.', 'Nado is picking up your bitcoin. This usually takes about ten seconds.']
-  if (p.btc < 1e-6) return ['All closed.', p.cash > CHANGE ? 'Your bitcoin has left Nado. There’s some change to collect.' : 'Nothing owed, and nothing left behind worth the fee.']
+  if (p.btc < 1e-6) return ['All closed.', p.cash > CHANGE ? 'Your bitcoin has left Nado. There’s some change to collect.' : x.btc > 0 || dueTo(cur!) ? 'Nothing owed, and your bitcoin has left Nado.' : 'Nothing owed, and nothing left behind worth the fee.']
   switch (v.state) {
     case 'armed': return ['It’s watching.', `Nado is holding a signed order: if bitcoin falls to ${usd(o!.trigger)}, short ${coin(p.btc)} of it. The key that signed it is gone, so nobody can use it for anything else.`, until && `The order runs out on ${until}. Sign a new one before then.`]
     case 'flinched': return ['It flinched.', `There’s a short open for ${coin(p.short)} bitcoin, from ${usd(p.entry)}. If the price keeps falling, most of the fall misses you. If it climbs back, you miss that too. It stays open until you say so.`]
@@ -262,11 +264,11 @@ function draw() {
   setMood($('#eye .eye'), !x.p.exists ? 'wary' : MOOD[x.v.state])
   $('.which', box).innerHTML = `Loan <a href="${chain.blockExplorers.default.url}/address/${cur}" target="_blank" rel="noopener">${cur.slice(0, 6)}…${cur.slice(-4)}</a>`
   $('.face h2').textContent = t; $('.face .say').textContent = say; $('.face .more').textContent = more ?? ''
-  const due = store.get<{ what: string; at: number }>('due:' + cur), pay = $('.due'), get = $<HTMLButtonElement>('.btn', pay)
+  const due = dueTo(cur), pay = $('.due'), get = $<HTMLButtonElement>('.btn', pay)
   const token = x.btc > 0 ? net.btc : x.usd > 0 ? net.usdt0 : null
   pay.hidden = busy || (!token && !due); get.hidden = !token
-  if (token) { const what = token === net.btc ? `${coin(x.btc)} bitcoin` : money(x.usd); $('p', pay).textContent = `${what} has arrived from Nado.${token === net.usdt0 && x.fee >= 0.01 ? ` Our ${money(x.fee)} fee comes out of it.` : ''}`; get.textContent = 'Put it in my wallet'; get.onclick = () => job('Collecting', async () => { step(`Sending you ${what}`); await send(cur!, LOAN_ABI as any, 'collect', [token]); store.drop('due:' + cur) }) }
-  else if (due) $('p', pay).textContent = Date.now() - due.at < 8 * 60_000 ? `Your ${due.what} ${due.what === 'dollars' ? 'are' : 'is'} on the way from Nado. It usually takes about two minutes.` : `Your ${due.what} should have arrived by now. Nado turns down a request, without saying so, if it would leave too much debt.`
+  if (token) { const what = token === net.btc ? `${coin(x.btc)} bitcoin` : money(x.usd); $('p', pay).textContent = `${what} has arrived from Nado.${token === net.usdt0 && x.fee >= 0.01 ? ` Our ${money(x.fee)} fee comes out of it.` : ''}`; get.textContent = 'Put it in my wallet'; get.onclick = () => job('Collecting', async () => { step(`Sending you ${what}`); await send(cur!, LOAN_ABI as any, 'collect', [token]); store.drop('due:' + cur); for (let i = 0; i < 12 && (await balance(token, cur!)) > 0n; i++) await wait(1000) }) }
+  else if (due) $('p', pay).textContent = Date.now() - due.at < 8 * 60_000 ? `Your ${due.what} ${due.what === 'dollars' ? 'are' : 'is'} on the way from Nado. It usually takes about two minutes.` : `Your ${due.what} should have arrived by now. ${x.p.btc < 1e-6 ? 'Nado has let go of it, so it’s just late. Leave it an hour, then tell us.' : 'Nado turns down a request, without saying so, if it would leave too much debt.'}`
   drawLine(x); drawActs(cur, x)
   $('#facts').innerHTML = x.p.btc < 1e-6 ? '' : [['Bitcoin locked', coin(x.p.btc)], ['You owe', money(Math.max(0, x.p.owed) + x.fee)], ['Debt against bitcoin', pct(Math.max(0, x.v.ltv))]].map(([a, b]) => `<div><dt>${a}</dt><dd class="num">${b}</dd></div>`).join('')
   $('#cost').textContent = x.p.owed <= 1 ? '' : `${nadoRate ? `Nado charges ${(nadoRate * 100).toFixed(2)}% a year right now, and that moves.` : 'Nado charges interest, and the rate moves.'} We charge 1% a year on top${x.fee >= 0.01 ? `, which comes to ${money(x.fee)} so far` : ''}.`

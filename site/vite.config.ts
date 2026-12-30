@@ -43,5 +43,5 @@ const factory = (): Plugin => ({
 const REAL = process.env.FLINCH_INK === 'yes'
 export default defineConfig({
   plugins: [partials(), fullLinks(), guard(), factory()],
-  build: { outDir: REAL ? 'dist-ink' : 'dist', rollupOptions: { input: { ...(REAL ? { ink: r('ink/index.html') } : {}), home: r('index.html'), replay: r('replay/index.html'), how: r('how-it-works/index.html'), risks: r('risks/index.html'), loan: r('loan/index.html'), token: r('token/index.html') } } },
+  build: { outDir: REAL ? 'dist-ink' : 'dist', rollupOptions: { input: { ...(REAL ? { ink: r('ink/index.html') } : {}), home: r('index.html'), replay: r('replay/index.html'), how: r('how-it-works/index.html'), risks: r('risks/index.html'), loan: r('loan/index.html'), token: r('token/index.html'), try: r('try/index.html') } } },
 })
