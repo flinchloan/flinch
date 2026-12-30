@@ -2,11 +2,11 @@
 <title>Put Flinch on Ink | Flinch</title><meta name="robots" content="noindex"></head>
 <body data-net="ink"><!--@nav-->
 <main id="main">
-<div class="page-head tight"><h1 style="max-width:none">Put Flinch on Ink.</h1><p class="lead">This puts up the contract that opens loans, on the real network. It costs a little ETH and moves nothing else. The limits can never be changed afterwards.</p></div>
+<div class="page-head tight"><h1 style="max-width:none">Put Flinch on Ink.</h1><p class="lead">This puts up the contract that opens loans, on the real network. It costs a little ETH and moves nothing else. The limits and the fee wallet can never be changed afterwards.</p></div>
 <div class="wrap desk">
 <section id="wallet"><div><h2>First, a wallet.</h2><p class="lead">Whichever one pays has no special powers over the contract. Nobody does.</p></div><div class="row" id="wallets"></div></section>
 <form id="open" hidden><div><h2>Set the limits.</h2></div><div class="lab-ui"><label>One loan can open with up to<input id="one" inputmode="decimal" value="0.005" autocomplete="off"></label>
-<label>All loans together, ever<input id="total" inputmode="decimal" value="0.005" autocomplete="off"></label><button class="btn">Put it on Ink</button></div><p class="lead" id="say"></p></form>
+<label>All loans together, ever<input id="total" inputmode="decimal" value="0.005" autocomplete="off"></label><label>Our 1% a year goes to<input id="fees" autocomplete="off" spellcheck="false"></label><button class="btn">Put it on Ink</button></div><p class="lead" id="say"></p></form>
 <section id="done" hidden><div><h2>It’s up.</h2><p class="lead" id="where"></p></div><ul id="proof"></ul></section>
 <p class="lead oops" id="oops" hidden></p>
 </div></main><!--@footer--><script type="module" src="/src/deploy.ts"></script></body></html>

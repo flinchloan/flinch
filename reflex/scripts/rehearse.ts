@@ -11,8 +11,7 @@ import { judge, readOrders } from '../src/judge.ts'
 import { accountId, BTC, market, position, TESTNET as net } from '../src/nado.ts'
 import { listOrders, type Pass } from '../src/plan.ts'
 
-const { address: FACTORY, limits } = FACTORIES.test!
-if (!limits) throw new Error('The test factory is the old one, without limits. Run "npm run deploy" first')
+const FACTORY = FACTORIES.test!
 const chain = defineChain({ id: net.chainId, name: net.chain, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [net.rpc] } } })
 const me = privateKeyToAccount(process.env.BORROWER_KEY as Hex), none = '0x0000000000000000000000000000000000000000' as const
 const link = http(net.rpc, { timeout: 20_000, retryCount: 6 }), pub = createPublicClient({ chain, transport: link, pollingInterval: 1000 }), wallet = createWalletClient({ chain, transport: link, account: me })
@@ -60,6 +59,7 @@ const first = await armed('opened')
 await until('the dollars arrive', async () => (await bal(net.usdt0, loan)) === borrow)
 await send(loan, LOAN_ABI, 'collect', [net.usdt0])
 await until('and go to the borrower', async () => (await bal(net.usdt0, loan)) === 0n, 20)
+const feeTo = await read<Address>(FACTORY, FACTORY_ABI, 'feeTo'), fees0 = await bal(net.usdt0, feeTo), drawnAt = Date.now()
 
 // Everything a borrower does later: add bitcoin, repay, and sign again with a new key
 await send(net.btc, TOKEN_ABI, 'approve', [loan, SIZE + 1n]); await send(net.usdt0, TOKEN_ABI, 'approve', [loan, 101_000_000n])
@@ -67,6 +67,8 @@ key = privateKeyToAccount(generatePrivateKey())
 await until('adding more than it opened with is refused', async () => /TooMuchBitcoin/.test(await refused(loan, LOAN_ABI, 'addBitcoin', [SIZE + 1n])), 20)
 await send(loan, LOAN_ABI, 'multicall', [[call('addBitcoin', [SIZE]), call('repay', [100_000_000n]), call('setGuard', [key.address])]])
 const second = await armed('added bitcoin and repaid $100')
+const paid = Number((await bal(net.usdt0, feeTo)) - fees0) / 1e6, fair = (Number(borrow) / 1e6) * 0.01 * ((Date.now() - drawnAt) / 31_536_000_000)
+must(paid > 0 && paid < fair * 1.2, `our 1% a year came out of the repayment: $${paid.toFixed(6)}, and by now it could be at most $${fair.toFixed(6)}`)
 must(second.trigger < first.trigger * 0.6 && second.digest !== first.digest, 'the new order waits for a much lower price')
 const old = readOrders(await again(() => listOrders(net, second.pass))).find((o) => o.digest === first.digest)
 must(old?.status === 'cancelled', `the old order is gone (${old?.why})`)

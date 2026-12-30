@@ -7,6 +7,7 @@ export const FACTORY_ABI = parseAbi([
   'function maxTotal() view returns (uint256)',
   'function opened() view returns (uint256)',
   'function room() view returns (uint256)',
+  'function feeTo() view returns (address)',
   'error LoanTooBig()',
   'error FactoryFull()',
   'event Opened(address indexed borrower, address loan, uint256 btcIn, uint256 borrow, address guard)',
@@ -21,6 +22,8 @@ export const LOAN_ABI = parseAbi([
   'function guard() view returns (address)',
   'function bitcoinIn() view returns (uint256)',
   'function maxBitcoin() view returns (uint256)',
+  'function feeOwed() view returns (uint256)',
+  'function drawn() view returns (int256)',
   'error TooMuchBitcoin()',
   'error NotBorrower()',
 ])

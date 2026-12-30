@@ -19,6 +19,8 @@ contract FlinchFactory {
     /// Each loan can add as much again as it opened with, to save itself, so Flinch can never take in more than twice this.
     uint256 public immutable maxTotal;
     uint256 public opened;
+    /// Where the 1% a year goes, for every loan opened here. It can't be changed either.
+    address public immutable feeTo;
 
     mapping(address borrower => address[]) private _loans;
     address[] private _all;
@@ -27,13 +29,16 @@ contract FlinchFactory {
 
     error LoanTooBig();
     error FactoryFull();
+    error NoFeeWallet();
 
-    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_, uint256 maxLoan_, uint256 maxTotal_) {
+    constructor(INadoEndpoint endpoint_, IERC20 usdt0_, IERC20 btc_, uint256 maxLoan_, uint256 maxTotal_, address feeTo_) {
+        if (feeTo_ == address(0)) revert NoFeeWallet();
         endpoint = endpoint_;
         usdt0 = usdt0_;
         btc = btc_;
         maxLoan = maxLoan_;
         maxTotal = maxTotal_;
+        feeTo = feeTo_;
     }
 
     /// Put up `btcIn` and ask for `borrow` dollars. Approve this contract for the bitcoin, plus 2 USDT0 for
@@ -42,7 +47,7 @@ contract FlinchFactory {
         if (btcIn > maxLoan) revert LoanTooBig();
         opened += btcIn;
         if (opened > maxTotal) revert FactoryFull();
-        loan = new FlinchLoan(endpoint, usdt0, btc, msg.sender, 2 * uint256(btcIn));
+        loan = new FlinchLoan(endpoint, usdt0, btc, msg.sender, 2 * uint256(btcIn), feeTo);
         _loans[msg.sender].push(address(loan));
         _all.push(address(loan));
         btc.pull(msg.sender, address(loan), btcIn);

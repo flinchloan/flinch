@@ -1,6 +1,6 @@
 import type { Address } from 'viem'
-/** Where our factory lives on each network. `limits` is false for the first test factory, which had none. */
-export const FACTORIES: Record<'test' | 'ink', { address: Address; limits: boolean } | null> = {
-  test: { address: '0xc9386f08825df01f6bf5d0da0a639a758ab0389a', limits: true },
+/** Where our factory lives on each network. */
+export const FACTORIES: Record<'test' | 'ink', Address | null> = {
+  test: '0x46429954117baf430a65b5782fcd7a62206ef4b4',
   ink: null, // not deployed
 }

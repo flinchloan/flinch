@@ -42,7 +42,7 @@ fetch('https://gateway.prod.nado.xyz/v2/apr').then((r) => r.json()).then((rows: 
   const apr = rows.find((r) => r.product_id === 0)?.borrow_apr
   if (!apr || !isFinite(apr)) return
   flinchRate = apr + RULES.fee; rate()
-  $('#src').textContent = `Nado’s rate is ${(apr * 100).toFixed(2)}%, checked live just now, plus the 1% we plan to charge. Nado’s rate moves with demand. Kraken’s rate is from its 14 December 2026 launch.`
+  $('#src').textContent = `Nado’s rate is ${(apr * 100).toFixed(2)}%, checked live just now, plus our 1%. Nado’s rate moves with demand. Kraken’s rate is from its 14 December 2026 launch.`
 }).catch(() => {})
 
 loadPrices().then((px) => { crash(px); shoal(px) }).catch(() => { $('#crash').hidden = true; $('#shoal').textContent = 'The price history didn’t load. Refresh to try again.' })

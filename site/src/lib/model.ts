@@ -14,7 +14,7 @@ export const RULES = {
   krakenLiq: 0.87, // Tydro liquidation threshold for kBTC
   krakenPenalty: 0.05,
   nadoRate: 0.0285, // Nado USDT0 borrow rate, 26 Dec 2026
-  fee: 0.01, // our planned yearly fee
+  fee: 0.01, // our yearly fee
   nadoLiq: 0.97, // Nado maintenance weight for kBTC
   nadoPenalty: 0.006,
   trigger: 0.78, // flinch when debt reaches this share of the collateral

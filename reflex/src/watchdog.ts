@@ -11,7 +11,7 @@ import { judge, readOrders, type Verdict, type Waiting } from './judge.ts'
 import { accountId, market, netFor, position, type Position } from './nado.ts'
 import { listOrders, passSigner, type Pass } from './plan.ts'
 
-const net = netFor(process.env.NET), FACTORY = (process.env.FACTORY ?? FACTORIES[net.name]?.address) as Address
+const net = netFor(process.env.NET), FACTORY = (process.env.FACTORY ?? FACTORIES[net.name]) as Address
 if (!FACTORY) throw new Error(`There is no factory on ${net.chain} yet`)
 const EVERY = 4000, FILE = `${process.env.DATA_DIR ?? './state'}/passes.json`, PORT = Number(process.env.PORT ?? 8080)
 type Loan = { address: Address; pass?: Pass; orders: Waiting[] | null; ordersAt: number; seenAt: number; since: number; v?: Verdict; p?: Position }

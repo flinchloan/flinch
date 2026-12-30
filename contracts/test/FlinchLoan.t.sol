@@ -12,6 +12,7 @@ interface VM {
     function startPrank(address) external;
     function stopPrank() external;
     function expectRevert(bytes4) external;
+    function mockCallRevert(address, bytes calldata, bytes calldata) external;
     function load(address, bytes32) external view returns (bytes32);
 }
 interface IMock is IERC20 { function mint(address, uint256) external; }
@@ -36,13 +37,14 @@ abstract contract FlinchLoanTest {
     address constant ANA = address(0xA11A);
     address constant THIEF = address(0xBAD);
     address constant GUARD = address(0x6A6D);
+    address constant FEES = address(0xFEE5);
     FlinchFactory f;
     FlinchLoan loan;
     uint256 price;
 
     function setUp() public {
         _network();
-        f = new FlinchFactory(EP, USD, BTC, MAX_LOAN, MAX_TOTAL);
+        f = new FlinchFactory(EP, USD, BTC, MAX_LOAN, MAX_TOTAL, FEES);
         _give(BTC, ANA, 1e8);
         _give(USD, ANA, 100_000e6);
         vm.startPrank(ANA);
@@ -223,6 +225,117 @@ abstract contract FlinchLoanTest {
         require(all.length == 1 && all[0] == address(loan), "wrong page");
         (all,) = f.allLoans(5, 10);
         require(all.length == 0, "past the end");
+    }
+
+    // ---- the 1% ----
+
+    /// A loan with its dollars in the borrower's wallet, and the clock started.
+    function _drawn() internal returns (uint256 borrow) {
+        borrow = _open(60, GUARD);
+        require(loan.feeOwed() == 0, "charged before the dollars arrived");
+        loan.collect(USD);
+        require(uint256(loan.drawn()) == borrow && loan.feeOwed() == 0 && USD.balanceOf(FEES) == 0, "charged on day one");
+    }
+
+    function _about(uint256 a, uint256 b) internal pure returns (bool) { return a <= b + 2 && b <= a + 2; }
+
+    function test_fee_isOnePercentAYear() public {
+        uint256 borrow = _drawn();
+        vm.warp(block.timestamp + 365 days);
+        require(_about(loan.feeOwed(), borrow / 100), "not 1% a year");
+        vm.warp(block.timestamp + 365 days);
+        require(_about(loan.feeOwed(), borrow / 50), "should not compound");
+    }
+
+    function test_fee_comesOutOfRepayments_andOnlyCountsWhatsStillOut() public {
+        uint256 borrow = _drawn();
+        vm.warp(block.timestamp + 365 days);
+        uint256 fee = loan.feeOwed();
+        int256 debt = _bal(0);
+        vm.prank(ANA);
+        loan.repay(uint128(borrow / 2 + fee)); // half of it, plus the fee
+        require(USD.balanceOf(FEES) == fee && loan.feeOwed() == 0, "fee not paid");
+        require(_about(uint256(loan.drawn()), borrow - borrow / 2), "fee counted as repayment");
+        _process();
+        int256 off = _bal(0) - (debt + int256(borrow / 2) * 1e12);
+        require(off > -1e6 && off < 1e6, "the rest did not reach the debt");
+        uint256 was = loan.feeOwed(); // three days went by while Nado caught up
+        vm.warp(block.timestamp + 365 days);
+        require(_about(loan.feeOwed() - was, (borrow / 2) / 100), "still charging on what was repaid");
+    }
+
+    function test_fee_stopsWhenTheLoanIsPaidOff() public {
+        _drawn();
+        vm.warp(block.timestamp + 60 days);
+        uint128 all = uint128(uint256(-_bal(0)) / 1e12 + loan.feeOwed() + 10e6); // a bit too much
+        vm.startPrank(ANA);
+        loan.repay(all);
+        loan.withdraw(1, 0.1e8);
+        vm.stopPrank();
+        _process();
+        loan.collect(BTC);
+        require(BTC.balanceOf(ANA) == 1e8, "bitcoin not returned");
+        uint128 change = uint128(uint256(_bal(0)) / 1e12);
+        vm.prank(ANA);
+        loan.withdraw(0, change);
+        _process();
+        uint256 before = USD.balanceOf(ANA);
+        loan.collect(USD);
+        vm.warp(block.timestamp + 365 days);
+        require(USD.balanceOf(ANA) == before + change && loan.feeOwed() == 0, "charged on change");
+    }
+
+    function test_fee_neverStopsASmallRepayment() public {
+        _drawn();
+        vm.warp(block.timestamp + 3650 days);
+        uint256 fee = loan.feeOwed();
+        require(fee > 10e6, "setup");
+        vm.startPrank(ANA);
+        loan.repay(5e6);
+        require(USD.balanceOf(FEES) == 0 && loan.feeOwed() == fee, "fee ate the repayment");
+        loan.repay(6e6);
+        vm.stopPrank();
+        require(USD.balanceOf(FEES) == 1e6 && loan.feeOwed() == fee - 1e6, "wrong split");
+    }
+
+    /// If our wallet were blocked by the token, borrowers must not even notice.
+    function test_fee_aBlockedWalletBlocksNobody() public {
+        uint256 borrow = _drawn();
+        vm.warp(block.timestamp + 365 days);
+        uint256 fee = loan.feeOwed();
+        vm.mockCallRevert(address(USD), abi.encodeWithSignature("transfer(address,uint256)", FEES), "blocked");
+        int256 debt = _bal(0);
+        vm.startPrank(ANA);
+        loan.repay(uint128(borrow / 2));
+        loan.withdraw(0, 20e6);
+        vm.stopPrank();
+        _process();
+        uint256 before = USD.balanceOf(ANA);
+        loan.collect(USD);
+        require(USD.balanceOf(ANA) == before + 20e6 && loan.feeOwed() >= fee, "borrower paid for our problem");
+        int256 off = _bal(0) - (debt + int256(borrow / 2 - 20e6) * 1e12);
+        require(off > -1e6 && off < 1e6, "repayment lost");
+    }
+
+    /// Paying Nado straight, around us, leaves the fee unpaid. The bitcoin must still come home.
+    function test_fee_neverHoldsBitcoinBack() public {
+        _drawn();
+        vm.warp(block.timestamp + 365 days);
+        uint128 owed = uint128(uint256(-_bal(0)) / 1e12) + 1e6;
+        _give(USD, address(this), owed);
+        USD.approve(address(EP), owed);
+        (bool ok,) = address(EP).call(abi.encodeWithSignature("depositCollateralWithReferral(bytes32,uint32,uint128,string)", loan.accountId("default"), uint32(0), owed, "-1"));
+        require(ok, "setup");
+        vm.prank(ANA);
+        loan.withdraw(1, 0.1e8);
+        _process();
+        loan.collect(BTC);
+        require(BTC.balanceOf(ANA) == 1e8 && loan.feeOwed() > 0, "held the bitcoin");
+    }
+
+    function test_fee_needsAWallet() public {
+        vm.expectRevert(FlinchFactory.NoFeeWallet.selector);
+        new FlinchFactory(EP, USD, BTC, 1, 1, address(0));
     }
 
     // ---- the limits ----

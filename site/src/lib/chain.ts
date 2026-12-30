@@ -6,7 +6,7 @@ import { netFor } from './reflex/nado.ts'
 
 /** The page says which network it's for, with <body data-net="ink">. Without that it's the test one. */
 export const net = netFor(document.body.dataset.net), test = net.name === 'test'
-export const LIMITS = FACTORIES[net.name]?.limits ?? false, FACTORY = FACTORIES[net.name]?.address ?? zeroAddress
+export const FACTORY = FACTORIES[net.name] ?? zeroAddress
 
 export const chain = defineChain({ id: net.chainId, name: net.chain, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [net.rpc] } }, blockExplorers: { default: { name: 'Ink explorer', url: net.explorer } } })
 export const pub = createPublicClient({ chain, transport: http(net.rpc, { retryCount: 4 }), pollingInterval: 1000 })
